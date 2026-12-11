@@ -14,6 +14,7 @@ import { useState, type JSX } from 'react';
 import { COMMIT_RENDER_CHUNK_SIZE } from '../../../constants';
 import { buildCommitContext } from '../../contextBuilder';
 import type { BranchCommitViewModel, CommitFileChange, FileChangeStatus } from '../../types';
+import { useActiveFileRow } from '../activeFileRow';
 
 export interface CommitListProps {
 	branchName: string;
@@ -128,6 +129,7 @@ function renderFiles(files: CommitFileChange[] | undefined, props: CommitItemPro
 				<FileRow
 					key={file.path}
 					file={file}
+					sha={props.commit.sha}
 					onOpenFileDiff={() => props.onOpenFileDiff(file.path)}
 					onOpenCurrentFile={() => props.onOpenCurrentFile(file.path)}
 				/>
@@ -138,17 +140,21 @@ function renderFiles(files: CommitFileChange[] | undefined, props: CommitItemPro
 
 interface FileRowProps {
 	file: CommitFileChange;
+	sha: string;
 	onOpenFileDiff: () => void;
 	onOpenCurrentFile: () => void;
 }
 
-function FileRow({ file, onOpenFileDiff, onOpenCurrentFile }: FileRowProps): JSX.Element {
+function FileRow({ file, sha, onOpenFileDiff, onOpenCurrentFile }: FileRowProps): JSX.Element {
 	const { fileName, folderPath } = splitPath(file.path);
+	const { active, ref } = useActiveFileRow({ kind: 'commit', sha, path: file.path });
 	return (
 		<div
-			className="file-change"
+			ref={ref}
+			className={`file-change${active ? ' active-file' : ''}`}
 			role="button"
 			tabIndex={0}
+			aria-current={active ? 'true' : undefined}
 			aria-label={`Open diff for ${file.path}`}
 			onClick={(e) => {
 				if ((e.target as HTMLElement).closest('button')) return;

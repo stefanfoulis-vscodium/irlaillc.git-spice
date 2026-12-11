@@ -1,0 +1,2 @@
+kind: Added
+body: 'Highlight the file row matching the active editor tab in the stack view, so stepping through a diff shows where you are. Commit, branch-summary and staged/unstaged rows are matched from the diff''s git URIs; the highlighted row is scrolled into view only when it is off-screen.'

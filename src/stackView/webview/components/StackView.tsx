@@ -22,6 +22,8 @@
 import { useEffect, useMemo, useReducer, useRef, type JSX } from 'react';
 
 import { LANE_WIDTH, NODE_RADIUS_CURRENT, NODE_STROKE } from '../../tree/treeConstants';
+import type { ActiveFileRef } from '../../activeFile';
+import { ActiveFileContext } from '../activeFileRow';
 import { TreeFragmentSvg, type TreeColors } from '../../tree/treeFragment';
 import type {
 	BranchViewModel,
@@ -65,10 +67,17 @@ function initialRepoUi(): RepoUiState {
 	};
 }
 
+/** The row the host says the active editor tab shows, and the repo it is in. */
+interface ActiveFileState {
+	repoId: string | undefined;
+	file: ActiveFileRef;
+}
+
 interface AppState {
 	display: DisplayState | null;
 	ui: Record<string, RepoUiState>;
 	refreshing: boolean;
+	activeFile: ActiveFileState | null;
 }
 
 type Action =
@@ -76,6 +85,7 @@ type Action =
 	| { type: 'setDisplay'; payload: DisplayState }
 	| { type: 'commitFiles'; repoId: string | undefined; sha: string; files: CommitFileChange[] }
 	| { type: 'branchFiles'; repoId: string | undefined; branchName: string; files: CommitFileChange[] }
+	| { type: 'activeFile'; repoId: string | undefined; file: ActiveFileRef | null }
 	| { type: 'toggleCommit'; repoId: string; sha: string }
 	| { type: 'toggleBranchSummary'; repoId: string; branchName: string }
 	| { type: 'toggleStaged'; repoId: string }
@@ -99,6 +109,8 @@ function reducer(state: AppState, action: Action): AppState {
 				...repoUi,
 				branchFileCache: new Map(repoUi.branchFileCache).set(action.branchName, action.files),
 			}));
+		case 'activeFile':
+			return { ...state, activeFile: action.file ? { repoId: action.repoId, file: action.file } : null };
 		default:
 			return uiReducer(state, action);
 	}
@@ -188,7 +200,7 @@ export interface StackViewProps {
 }
 
 export function StackView({ postMessage, subscribeMessages }: StackViewProps): JSX.Element {
-	const [state, dispatch] = useReducer(reducer, { display: null, ui: {}, refreshing: false });
+	const [state, dispatch] = useReducer(reducer, { display: null, ui: {}, refreshing: false, activeFile: null });
 	const dispatchRef = useRef(dispatch);
 	dispatchRef.current = dispatch;
 	const treeColors = useReadTreeColors();
@@ -206,6 +218,8 @@ export function StackView({ postMessage, subscribeMessages }: StackViewProps): J
 					branchName: message.branchName,
 					files: message.files,
 				});
+			else if (message.type === 'activeFile')
+				dispatchRef.current({ type: 'activeFile', repoId: message.repoId, file: message.file });
 		});
 		// Announce readiness only now that the listener is attached. Posting
 		// 'ready' earlier (e.g. from the bootstrap right after render()) races
@@ -232,10 +246,20 @@ export function StackView({ postMessage, subscribeMessages }: StackViewProps): J
 					isSingleRepo={isSingle}
 					postMessage={makeRepoScopedPostMessage(postMessage, repo.id)}
 					dispatch={dispatch}
+					activeFile={activeFileForRepo(state.activeFile, repo.id)}
 				/>
 			))}
 		</>
 	);
+}
+
+/**
+ * The row to highlight inside `repoId`. A highlight without a repo id (single
+ * repo views) applies everywhere; one naming another repo applies nowhere.
+ */
+function activeFileForRepo(active: ActiveFileState | null, repoId: string): ActiveFileRef | null {
+	if (!active || (active.repoId !== undefined && active.repoId !== repoId)) return null;
+	return active.file;
 }
 
 /**
@@ -280,9 +304,11 @@ interface RepoViewProps {
 	isSingleRepo: boolean;
 	postMessage: PostMessage;
 	dispatch: React.Dispatch<Action>;
+	activeFile: ActiveFileRef | null;
 }
 
-function RepoView({ repo, ui, treeColors, isSingleRepo, postMessage, dispatch }: RepoViewProps): JSX.Element {
+function RepoView(props: RepoViewProps): JSX.Element {
+	const { repo, ui, treeColors, isSingleRepo, postMessage, dispatch } = props;
 	const sectionRef = useRef<HTMLElement | null>(null);
 	useEffect(() => {
 		if (sectionRef.current) sectionRef.current.classList.toggle('single-repo', isSingleRepo);
@@ -292,25 +318,27 @@ function RepoView({ repo, ui, treeColors, isSingleRepo, postMessage, dispatch }:
 	const graphWidth = LANE_WIDTH * (maxLane + 1) + NODE_RADIUS_CURRENT + NODE_STROKE;
 
 	return (
-		<section
-			ref={sectionRef}
-			className={`repo-section expanded${isSingleRepo ? ' single-repo' : ''}`}
-			data-repo-id={repo.id}
-		>
-			<RepoSection
-				repoId={repo.id}
-				repoName={repo.name}
-				postMessage={postMessage}
-				setSectionClass={(cls, on) => sectionRef.current?.classList.toggle(cls, on)}
-			/>
-			<ul
-				className="repo-branch-list stack-list"
-				style={{ ['--tree-graph-width' as string]: `${graphWidth}px` } as React.CSSProperties}
+		<ActiveFileContext.Provider value={props.activeFile}>
+			<section
+				ref={sectionRef}
+				className={`repo-section expanded${isSingleRepo ? ' single-repo' : ''}`}
+				data-repo-id={repo.id}
 			>
-				<RepoStack repo={repo} ui={ui} treeColors={treeColors} postMessage={postMessage} dispatch={dispatch} />
-			</ul>
-			<RepoErrorEmpty repo={repo} />
-		</section>
+				<RepoSection
+					repoId={repo.id}
+					repoName={repo.name}
+					postMessage={postMessage}
+					setSectionClass={(cls, on) => sectionRef.current?.classList.toggle(cls, on)}
+				/>
+				<ul
+					className="repo-branch-list stack-list"
+					style={{ ['--tree-graph-width' as string]: `${graphWidth}px` } as React.CSSProperties}
+				>
+					<RepoStack repo={repo} ui={ui} treeColors={treeColors} postMessage={postMessage} dispatch={dispatch} />
+				</ul>
+				<RepoErrorEmpty repo={repo} />
+			</section>
+		</ActiveFileContext.Provider>
 	);
 }
 

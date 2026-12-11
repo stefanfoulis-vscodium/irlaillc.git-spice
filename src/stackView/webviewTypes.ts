@@ -1,3 +1,4 @@
+import type { ActiveFileRef } from './activeFile';
 import type { CommitFileChange, DisplayState } from './types';
 
 /** Global messages not scoped to a specific repository. */
@@ -52,7 +53,9 @@ export type ExtensionMessage =
 	| { type: 'refreshing' }
 	| { type: 'state'; payload: DisplayState; force?: boolean }
 	| { type: 'commitFiles'; repoId?: string; sha: string; files: CommitFileChange[] }
-	| { type: 'branchFiles'; repoId?: string; branchName: string; files: CommitFileChange[] };
+	| { type: 'branchFiles'; repoId?: string; branchName: string; files: CommitFileChange[] }
+	/** The file row matching the active editor tab; `null` clears the highlight. */
+	| { type: 'activeFile'; repoId?: string; file: ActiveFileRef | null };
 
 /**
  * State persisted by the webview across sessions.

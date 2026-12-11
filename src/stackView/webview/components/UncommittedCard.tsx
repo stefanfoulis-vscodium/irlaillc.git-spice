@@ -11,6 +11,7 @@
 import { type JSX } from 'react';
 
 import type { FileChangeStatus, UncommittedState, WorkingCopyChange } from '../../types';
+import { useActiveFileRow } from '../activeFileRow';
 
 export interface UncommittedCardProps {
 	uncommitted: UncommittedState;
@@ -148,11 +149,14 @@ interface FileRowProps {
 
 function FileRow({ file, isStaged, onStage, onUnstage, onDiscard, onOpenFile, onOpenDiff }: FileRowProps): JSX.Element {
 	const { fileName, folderPath } = splitPath(file.path);
+	const { active, ref } = useActiveFileRow({ kind: 'working', staged: isStaged, path: file.path });
 	return (
 		<div
-			className="file-change"
+			ref={ref}
+			className={`file-change${active ? ' active-file' : ''}`}
 			role="button"
 			tabIndex={0}
+			aria-current={active ? 'true' : undefined}
 			aria-label={`Open ${isStaged ? 'staged' : 'unstaged'} diff for ${file.path}`}
 			onClick={(e) => {
 				if ((e.target as HTMLElement).closest('button')) return;

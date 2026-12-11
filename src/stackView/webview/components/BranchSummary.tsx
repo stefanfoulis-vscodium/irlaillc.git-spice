@@ -14,6 +14,7 @@
 import type { JSX } from 'react';
 
 import type { CommitFileChange } from '../../types';
+import { useActiveFileRow } from '../activeFileRow';
 
 export interface BranchSummaryProps {
 	/** Name of the branch whose summary this is. */
@@ -91,13 +92,16 @@ interface FileRowProps {
 	onOpenCurrentFile: (path: string) => void;
 }
 
-function FileRow({ file, onOpenFileDiff, onOpenCurrentFile }: FileRowProps): JSX.Element {
+function FileRow({ file, branchName, onOpenFileDiff, onOpenCurrentFile }: FileRowProps): JSX.Element {
 	const { fileName, folderPath } = splitPath(file.path);
+	const { active, ref } = useActiveFileRow({ kind: 'branch', branchName, path: file.path });
 	return (
 		<div
-			className="file-change"
+			ref={ref}
+			className={`file-change${active ? ' active-file' : ''}`}
 			role="button"
 			tabIndex={0}
+			aria-current={active ? 'true' : undefined}
 			aria-label={`Open diff for ${file.path}`}
 			onClick={(e) => {
 				if ((e.target as HTMLElement).closest('button')) return;

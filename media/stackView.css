@@ -735,6 +735,22 @@ button {
 	background: var(--vscode-list-hoverBackground);
 }
 
+/* The row whose diff is open in the active editor tab, styled like the
+   Explorer's selection so it reads as "you are here" rather than focus. */
+.file-change.active-file {
+	background: var(--vscode-list-inactiveSelectionBackground);
+	color: var(--vscode-list-inactiveSelectionForeground);
+}
+
+.file-change.active-file .file-name {
+	color: inherit;
+}
+
+/* Hover still wins over the selection, as it does in the Explorer. */
+.file-change.active-file:hover {
+	background: var(--vscode-list-hoverBackground);
+}
+
 /* File icon */
 .file-icon {
 	flex-shrink: 0;

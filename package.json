@@ -2,7 +2,7 @@
 	"name": "git-spice",
 	"displayName": "Git Spice",
 	"description": "Manage stacked Git branches with ease. Visualize, navigate, and submit branch stacks directly from VS Code.",
-	"version": "0.1.1",
+	"version": "0.1.1-vsx.1",
 	"publisher": "IRLAILLC",
 	"icon": "icon.png",
 	"license": "MIT",

@@ -2,6 +2,29 @@ import type { CommitFileChange, FileChangeStatus } from './types';
 import { execGit } from '../utils/git';
 
 /**
+ * merge-base sha → branch name, for every merge-base this module has computed.
+ *
+ * A branch diff of a deleted file compares the merge-base against the empty
+ * tree, so the merge-base sha is the only ref naming the branch it came from;
+ * `resolveActiveFile` reads this index to get back to the branch. Capped
+ * because each restack yields a fresh merge-base.
+ */
+const mergeBaseBranchIndex = new Map<string, string>();
+export const mergeBaseBranches: ReadonlyMap<string, string> = mergeBaseBranchIndex;
+
+const MERGE_BASE_INDEX_LIMIT = 100;
+
+/** Records a merge-base, evicting the least recently computed one past the cap. */
+function rememberMergeBase(sha: string, branch: string): void {
+	// Re-inserting moves the entry to the end, so eviction takes the oldest.
+	mergeBaseBranchIndex.delete(sha);
+	mergeBaseBranchIndex.set(sha, branch);
+	if (mergeBaseBranchIndex.size <= MERGE_BASE_INDEX_LIMIT) return;
+	const oldest = mergeBaseBranchIndex.keys().next().value;
+	if (oldest !== undefined) mergeBaseBranchIndex.delete(oldest);
+}
+
+/**
  * Fetches the merge-base SHA between two branches.
  *
  * @param cwd - Working directory path
@@ -11,7 +34,9 @@ import { execGit } from '../utils/git';
  */
 async function fetchMergeBase(cwd: string, branch: string, parentBranch: string): Promise<string> {
 	const { stdout } = await execGit(cwd, ['merge-base', parentBranch, branch]);
-	return stdout.trim();
+	const sha = stdout.trim();
+	rememberMergeBase(sha, branch);
+	return sha;
 }
 
 /**

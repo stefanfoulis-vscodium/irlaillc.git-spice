@@ -17,6 +17,9 @@ import type { WebviewMessage } from './webviewTypes';
 import { renderWebviewHtml } from './webviewHtml';
 import { routeMessage, type MessageHandlerContext, type ExecFunctionMap, type ExecFunction } from './messageRouter';
 import { FileWatcherManager } from './fileWatcher';
+import { ActiveFileTracker, type ActiveFileTrackerHost } from './activeFileTracker';
+import { mergeBaseBranches } from './branchFiles';
+import type { ActiveFileContext } from './activeFile';
 import {
 	buildBranchHandlerDeps,
 	buildCommitHandlerDeps,
@@ -67,12 +70,15 @@ import {
 	handleCreateBranch,
 } from './handlers/workingCopyHandlers';
 
-export class StackViewProvider implements vscode.WebviewViewProvider, MessageHandlerContext, HandlerDepsHost {
+export class StackViewProvider
+	implements vscode.WebviewViewProvider, MessageHandlerContext, HandlerDepsHost, ActiveFileTrackerHost
+{
 	private readonly hosts = new Set<vscode.Webview>();
 	private readonly repoStates = new Map<string, RepoState>();
 	private readonly fileWatcher: FileWatcherManager;
 	private readonly refreshCoalescer = new AsyncCoalescer();
 	private readonly disposables: vscode.Disposable[] = [];
+	private readonly activeFileTracker: ActiveFileTracker;
 	/** PR comment counts cached by Change Request id (see commentCache.ts). */
 	private readonly commentCache: CommentCache = new Map();
 	/** When true, the next refresh re-fetches comment counts from the forge. */
@@ -84,6 +90,7 @@ export class StackViewProvider implements vscode.WebviewViewProvider, MessageHan
 		private fallbackFolder?: vscode.WorkspaceFolder,
 	) {
 		this.fileWatcher = new FileWatcherManager(() => void this.refresh());
+		this.activeFileTracker = new ActiveFileTracker(this);
 		if (discovery) {
 			this.disposables.push(discovery.onDidChange(() => this.onReposChanged()));
 		}
@@ -244,6 +251,17 @@ export class StackViewProvider implements vscode.WebviewViewProvider, MessageHan
 		if (this.hosts.size === 0) return;
 		const state = this.buildDisplayState();
 		this.broadcast({ type: 'state', payload: state, force });
+		// A re-rendered webview has lost its highlight; re-send it with the state.
+		this.activeFileTracker.publish();
+	}
+
+	/** Repo knowledge `resolveActiveFile` needs to read a diff tab's URIs. */
+	getActiveFileContext(): ActiveFileContext {
+		const branchNames = new Set<string>();
+		for (const state of this.repoStates.values()) {
+			for (const branch of state.branches) branchNames.add(branch.name);
+		}
+		return { repoRoots: [...this.repoStates.keys()], branchNames, mergeBaseBranches };
 	}
 
 	/** Builds the full DisplayState from all repo states. */
@@ -486,6 +504,7 @@ export class StackViewProvider implements vscode.WebviewViewProvider, MessageHan
 
 	dispose(): void {
 		this.fileWatcher.dispose();
+		this.activeFileTracker.dispose();
 		for (const d of this.disposables) d.dispose();
 		this.disposables.length = 0;
 	}

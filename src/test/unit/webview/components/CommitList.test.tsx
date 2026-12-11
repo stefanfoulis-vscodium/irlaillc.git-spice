@@ -14,6 +14,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import { CommitList, type CommitListProps } from '../../../../stackView/webview/components/CommitList';
 import type { BranchCommitViewModel, CommitFileChange } from '../../../../stackView/types';
+import type { ActiveFileRef } from '../../../../stackView/activeFile';
+import { ActiveFileContext } from '../../../../stackView/webview/activeFileRow';
 
 const BRANCH = 'feat-a';
 
@@ -173,6 +175,45 @@ describe('CommitList', () => {
 			});
 			render(<CommitList {...props} />);
 			assert.strictEqual(screen.queryByRole('button', { name: /open current file src\/gone\.ts/i }), null);
+		});
+	});
+
+	describe('active editor tab', () => {
+		const files: CommitFileChange[] = [
+			{ path: 'src/foo.ts', status: 'M' },
+			{ path: 'src/bar.ts', status: 'M' },
+		];
+
+		function renderWithActiveFile(active: ActiveFileRef): HTMLElement {
+			const { props } = makeProps({
+				expandedShas: new Set(['sha0']),
+				fileCache: new Map([['sha0', files]]),
+			});
+			const { container } = render(
+				<ActiveFileContext.Provider value={active}>
+					<CommitList {...props} />
+				</ActiveFileContext.Provider>,
+			);
+			return container;
+		}
+
+		it('marks the row whose commit and path the active tab shows', () => {
+			renderWithActiveFile({ kind: 'commit', sha: 'sha0', path: 'src/bar.ts' });
+			const row = screen.getByRole('button', { name: /open diff for src\/bar\.ts/i });
+			assert.ok(row.classList.contains('active-file'));
+			assert.strictEqual(row.getAttribute('aria-current'), 'true');
+			const other = screen.getByRole('button', { name: /open diff for src\/foo\.ts/i });
+			assert.strictEqual(other.classList.contains('active-file'), false);
+		});
+
+		it('marks no row when the same path belongs to a different commit', () => {
+			const container = renderWithActiveFile({ kind: 'commit', sha: 'sha1', path: 'src/bar.ts' });
+			assert.strictEqual(container.querySelectorAll('.active-file').length, 0);
+		});
+
+		it('marks no row when the active tab is a working-copy diff of the same path', () => {
+			const container = renderWithActiveFile({ kind: 'working', staged: false, path: 'src/bar.ts' });
+			assert.strictEqual(container.querySelectorAll('.active-file').length, 0);
 		});
 	});
 });
